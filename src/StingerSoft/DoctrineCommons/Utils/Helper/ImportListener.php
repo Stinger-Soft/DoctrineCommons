@@ -122,7 +122,7 @@ class ImportListener extends IdleListener {
 	 * @param int $maxEntries
 	 *            The maximum amount of entries which should be imported
 	 */
-	public function __construct(JsonImporter $jsonImporter, AbstractSchemaManager $schemaManager, Connection $connection, $maxEntries = null, OutputInterface $output = null) {
+	public function __construct(JsonImporter $jsonImporter, AbstractSchemaManager $schemaManager, Connection $connection, $maxEntries = null, ?OutputInterface $output = null) {
 		$this->output = $output;
 		if($this->output !== null && $maxEntries !== null) {
 			$this->progressbar = new ProgressBar($output, $maxEntries);

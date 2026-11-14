@@ -67,7 +67,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 * @param TranslatorInterface     $translator
 	 * @param KernelInterface|null    $kernel
 	 */
-	public function __construct(AbstractManagerRegistry $registry, TranslatorInterface $translator, KernelInterface $kernel = null) {
+	public function __construct(AbstractManagerRegistry $registry, TranslatorInterface $translator, ?KernelInterface $kernel = null) {
 		$this->kernel = $kernel;
 		$this->registry = $registry;
 		$this->translator = $translator;
@@ -419,7 +419,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 * @param string|null $managerName
 	 * @return ClassMetadata[]
 	 */
-	protected function getAllMetadata(string $managerName = null): array {
+	protected function getAllMetadata(?string $managerName = null): array {
 		if(!$this->allMetadata) {
 			$this->allMetadata = $this->registry->getManager($managerName)->getMetadataFactory()->getAllMetadata();
 		}

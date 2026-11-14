@@ -66,7 +66,7 @@ class JsonImporter implements ImporterService {
 	 * @param Connection $connection
 	 * @param OutputInterface|null $output
 	 */
-	public function __construct(Connection $connection, OutputInterface $output = null) {
+	public function __construct(Connection $connection, ?OutputInterface $output = null) {
 		$this->connection = $connection;
 		$this->schemaManager = $connection->getSchemaManager();
 		$this->output = $output;
