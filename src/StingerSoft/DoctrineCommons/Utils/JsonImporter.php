@@ -15,11 +15,10 @@ namespace StingerSoft\DoctrineCommons\Utils;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ConnectionException;
-use Doctrine\DBAL\Platforms\MySqlPlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
-use PDO;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 use function count;
@@ -68,13 +67,10 @@ class JsonImporter implements ImporterService {
 	 */
 	public function __construct(Connection $connection, ?OutputInterface $output = null) {
 		$this->connection = $connection;
-		$this->schemaManager = $connection->getSchemaManager();
+		$this->schemaManager = $connection->createSchemaManager();
 		$this->output = $output;
 		$this->multipleInsert = new MultipleInsert($this->connection);
-		$tables = $this->connection->getSchemaManager()->listTables();
-		foreach($tables as $table) {
-			$this->tableMapping[] = $table->getName();
-		}
+		$this->tableMapping = $this->schemaManager->listTableNames();
 	}
 
 	/**
@@ -88,12 +84,13 @@ class JsonImporter implements ImporterService {
 		$this->connection->beginTransaction();
 		$this->before();
 		foreach($data as $table => $tableData) {
-			$table = $this->getLocalTableName($table);
-			if(!$this->schemaManager->tablesExist(array(
+			$tableName = $table;
+			$table = $this->getLocalTableName($tableName);
+			if($table === null || !$this->schemaManager->tablesExist(array(
 				$table
 			))) {
 				if($this->output) {
-					$this->output->writeln('<error> Table ' . $table . ' does not exist! Skipping</error>');
+					$this->output->writeln('<error> Table ' . $tableName . ' does not exist! Skipping</error>');
 				}
 				continue;
 			}
@@ -142,7 +139,6 @@ class JsonImporter implements ImporterService {
 	 *            The name of the table to be filled with data
 	 */
 	public function beforeTable(string $tableName): void {
-		/** @noinspection PhpDeprecationInspection */
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->multipleInsert->execute();
 			$this->multipleInsertCounter = 0;
@@ -161,7 +157,6 @@ class JsonImporter implements ImporterService {
 	 *            The name of the table to be filled with data
 	 */
 	public function afterTable(string $tableName): void {
-		/** @noinspection PhpDeprecationInspection */
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->multipleInsert->execute();
 			$this->multipleInsertCounter = 0;
@@ -215,10 +210,9 @@ class JsonImporter implements ImporterService {
 	 * Executed before the import is started
 	 */
 	protected function before(): void {
-		/** @noinspection PhpDeprecationInspection */
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->connection->executeStatement('EXEC sp_msforeachtable "ALTER TABLE ? NOCHECK CONSTRAINT all"');
-		} else if($this->connection->getDatabasePlatform() instanceof MySqlPlatform) {
+		} else if($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
 			$this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=0');
 		} else if($this->connection->getDatabasePlatform() instanceof SqlitePlatform) {
 			$this->connection->executeStatement('PRAGMA foreign_keys = OFF');
@@ -229,10 +223,12 @@ class JsonImporter implements ImporterService {
 	 * Executed after the import is finished
 	 */
 	protected function after(): void {
-		/** @noinspection PhpDeprecationInspection */
+		// Write the rows which did not fill a whole chunk
+		$this->multipleInsert->execute();
+		$this->multipleInsertCounter = 0;
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->connection->executeStatement('exec sp_msforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT all"');
-		} else if($this->connection->getDatabasePlatform() instanceof MySqlPlatform) {
+		} else if($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
 			$this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=1');
 		} else if($this->connection->getDatabasePlatform() instanceof SqlitePlatform) {
 			$this->connection->executeStatement('PRAGMA foreign_keys = ON');

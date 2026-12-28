@@ -130,10 +130,7 @@ class ImportListener extends IdleListener {
 		$this->connection = $connection;
 		$this->schemaManager = $schemaManager;
 		$this->jsonImporter = $jsonImporter;
-		$tables = $this->connection->getSchemaManager()->listTables();
-		foreach($tables as $table) {
-			$this->tableMapping[] = $table->getName();
-		}
+		$this->tableMapping = $schemaManager->listTableNames();
 	}
 
 	/**
@@ -251,18 +248,14 @@ class ImportListener extends IdleListener {
 	/**
 	 * Checks if the given table exists
 	 *
-	 * @param string $tableName
-	 *            The table name to check
-	 * @return boolean Returns true if the table exists, otherwise false
-	 */
-	/**
-	 * Checks if the given table exists
-	 *
-	 * @param string $tableName
+	 * @param string|null $tableName
 	 *            The table name to check
 	 * @return boolean Returns true if the table exists, otherwise false
 	 */
 	protected function tableExists($tableName): bool {
+		if($tableName === null) {
+			return false;
+		}
 		if(isset($this->nonExistingTables[$tableName])) {
 			return false;
 		}

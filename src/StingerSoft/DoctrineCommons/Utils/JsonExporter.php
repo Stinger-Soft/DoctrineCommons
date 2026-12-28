@@ -15,7 +15,6 @@ declare(strict_types=1);
 namespace StingerSoft\DoctrineCommons\Utils;
 
 use Doctrine\DBAL\Connection;
-use PDO;
 use function count;
 
 /**
@@ -76,7 +75,7 @@ class JsonExporter implements ExporterInterface {
 	 * @noinspection DisconnectedForeachInstructionInspection
 	 */
 	public function export($resource): int {
-		$tables = $this->connection->getSchemaManager()->listTables();
+		$tables = $this->connection->createSchemaManager()->listTables();
 
 		$i = 0;
 		$len = count($tables);
@@ -86,11 +85,11 @@ class JsonExporter implements ExporterInterface {
 		foreach($tables as $table) {
 
 			$useHackForLargeTables = false;
-			$primaryKeys = $table->hasPrimaryKey() ? $table->getPrimaryKeyColumns() : array();
+			$primaryKeys = $table->getPrimaryKey()?->getColumns() ?? array();
 			$lastPrimaryKeyValue = null;
 
 			$countQuery = 'SELECT COUNT(*) as count FROM ' . $table->getName();
-			$count = (int)current($this->connection->executeQuery($countQuery)->fetch(PDO::FETCH_ASSOC));
+			$count = (int)$this->connection->executeQuery($countQuery)->fetchOne();
 			$totalRows += $count;
 
 			if($count > self::CHUNK_SIZE * 10 && count($primaryKeys) === 1) {
@@ -121,7 +120,7 @@ class JsonExporter implements ExporterInterface {
 					$qb->setFirstResult($page * self::CHUNK_SIZE);
 				}
 
-				$stmt = $qb->execute();
+				$stmt = $qb->executeQuery();
 				while(($row = $stmt->fetchAssociative()) !== false) {
 					if(isset($row['doctrine_rownum'])) {
 						unset($row['doctrine_rownum']);

@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace StingerSoft\DoctrineCommons\Utils;
 
 use Doctrine\DBAL\Connection;
-use PDO;
+use Doctrine\DBAL\ParameterType;
 use function trim;
 
 /**
@@ -54,7 +54,7 @@ class MultipleInsert {
 		];
 		foreach($data as $key => $value) {
 			$this->values[] = $value;
-			$this->types[] = $types[$key] ?? PDO::PARAM_STR;
+			$this->types[] = $types[$key] ?? ParameterType::STRING;
 		}
 	}
 

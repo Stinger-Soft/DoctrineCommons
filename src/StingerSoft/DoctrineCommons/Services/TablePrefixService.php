@@ -17,11 +17,25 @@ use Doctrine\Common\EventSubscriber;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\ORM\Event\LoadClassMetadataEventArgs;
 use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping\JoinTableMapping;
+use Doctrine\ORM\Mapping\ManyToManyOwningSideMapping;
+use WeakMap;
 
 /**
  * This service adds the bundle name as a prefix to every table name to avoid name collision between different bundles
  */
 class TablePrefixService implements EventSubscriber {
+
+	/**
+	 * Join tables which already got their prefix
+	 *
+	 * @var WeakMap<JoinTableMapping, true>
+	 */
+	private WeakMap $prefixedJoinTables;
+
+	public function __construct() {
+		$this->prefixedJoinTables = new WeakMap();
+	}
 
 	/**
 	 *
@@ -51,8 +65,7 @@ class TablePrefixService implements EventSubscriber {
 			return;
 		}
 
-		$prefix = $classMetadata->namespace;
-		if(!preg_match('/([^\\\\]+)Bundle/i', $classMetadata->namespace, $prefix)) {
+		if(!preg_match('/([^\\\\]+)Bundle/i', (string)$classMetadata->namespace, $prefix)) {
 			return;
 		}
 
@@ -70,15 +83,15 @@ class TablePrefixService implements EventSubscriber {
 			$classMetadata->table['indexes'] = $indexes;
 		}
 
-		foreach($classMetadata->getAssociationMappings() as $fieldName => $mapping) {
-			if($mapping['type'] === ClassMetadata::MANY_TO_MANY && isset($classMetadata->associationMappings[$fieldName]['joinTable']['name'])) {
-				if(isset($classMetadata->associationMappings[$fieldName]['joinTable']['prefixed']) && $classMetadata->associationMappings[$fieldName]['joinTable']['prefixed']) {
+		foreach($classMetadata->getAssociationMappings() as $mapping) {
+			if($mapping instanceof ManyToManyOwningSideMapping) {
+				// The mapping is shared with inherited associations, it must be prefixed only once
+				if(isset($this->prefixedJoinTables[$mapping->joinTable])) {
 					continue;
 				}
 
-				$mappedTableName = $classMetadata->associationMappings[$fieldName]['joinTable']['name'];
-				$classMetadata->associationMappings[$fieldName]['joinTable']['name'] = $prefix . $mappedTableName;
-				$classMetadata->associationMappings[$fieldName]['joinTable']['prefixed'] = true;
+				$mapping->joinTable->name = $prefix . $mapping->joinTable->name;
+				$this->prefixedJoinTables[$mapping->joinTable] = true;
 			}
 		}
 	}

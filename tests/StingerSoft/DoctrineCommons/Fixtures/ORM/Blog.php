@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 namespace StingerSoft\DoctrineCommons\Fixtures\ORM;
 
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 
 #[ORM\Entity]
@@ -22,14 +24,22 @@ class Blog implements BlogInterface {
 	#[ORM\Id]
 	#[ORM\Column(type: "integer")]
 	#[ORM\GeneratedValue(strategy: 'IDENTITY')]
-	private ?int $id;
+	private ?int $id = null;
 
 	#[ORM\Column(name: "title", type: "string", length: 128)]
-	private ?string $title;
+	private ?string $title = null;
 
 	#[ORM\ManyToOne(targetEntity:SoftdeletableCategory::class, inversedBy:"blogs")]
 	#[ORM\JoinColumn(name:"category_id", referencedColumnName:"id")]
-	private ?SoftdeletableCategory $category;
+	private ?SoftdeletableCategory $category = null;
+
+	#[ORM\ManyToMany(targetEntity: Tag::class, inversedBy: "blogs")]
+	#[ORM\JoinTable(name: "blog_tag")]
+	private Collection $tags;
+
+	public function __construct() {
+		$this->tags = new ArrayCollection();
+	}
 
 	public function getId(): ?int {
 		return $this->id;
@@ -49,6 +59,11 @@ class Blog implements BlogInterface {
 
 	public function setCategory(?SoftdeletableCategory $category): self {
 		$this->category = $category;
+		return $this;
+	}
+
+	public function addTag(Tag $tag): self {
+		$this->tags->add($tag);
 		return $this;
 	}
 }

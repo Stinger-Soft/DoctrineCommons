@@ -13,30 +13,30 @@ declare(strict_types=1);
 
 namespace StingerSoft\DoctrineCommons\Fixtures\ORM;
 
+use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Gedmo\Mapping\Annotation as Gedmo;
 
-/**
- * @Gedmo\SoftDeleteable(fieldName="deletedAt", timeAware=false)
- */
 #[ORM\Entity]
-#[Gedmo\SoftDeleteable(fieldName: "deletedAt", timeAware: false)]
 class SoftdeletableCategory {
 
 	#[ORM\Id]
 	#[ORM\Column(type: "integer")]
 	#[ORM\GeneratedValue(strategy: 'IDENTITY')]
-	private ?int $id;
+	private ?int $id = null;
 
 	#[ORM\Column]
-	private ?string $title;
+	private ?string $title = null;
 
 	#[ORM\Column(type: "datetime", nullable: true)]
-	private ?\DateTimeInterface $deletedAt;
+	private ?\DateTimeInterface $deletedAt = null;
 
 	#[ORM\OneToMany(targetEntity: Blog::class, mappedBy: "category")]
-	private $blogs;
+	private Collection $blogs;
+
+	public function __construct() {
+		$this->blogs = new ArrayCollection();
+	}
 
 	public function getId(): ?int {
 		return $this->id;

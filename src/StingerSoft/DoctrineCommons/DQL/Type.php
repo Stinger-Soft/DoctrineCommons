@@ -15,7 +15,6 @@ namespace StingerSoft\DoctrineCommons\DQL;
 
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Query\AST\Functions\FunctionNode;
-use Doctrine\ORM\Query\Lexer;
 use Doctrine\ORM\Query\Parser;
 use Doctrine\ORM\Query\QueryException;
 use Doctrine\ORM\Query\SqlWalker;
@@ -66,12 +65,12 @@ class Type extends FunctionNode {
 	public function getSql(SqlWalker $sqlWalker): string {
 		$qComp = $sqlWalker->getQueryComponent($this->dqlAlias);
 		/** @var ClassMetadata $class */
-		$class = $qComp ['metadata'];
+		$class = $qComp['metadata'];
 		$tableAlias = $sqlWalker->getSQLTableAlias($class->getTableName(), $this->dqlAlias);
-		if(!isset ($class->discriminatorColumn ['name'])) {
+		if($class->discriminatorColumn === null) {
 			throw QueryException::semanticalError('TYPE() only supports entities with a discriminator column.');
 		}
-		return $tableAlias . '.' . $class->discriminatorColumn ['name'];
+		return $tableAlias . '.' . $class->discriminatorColumn->name;
 	}
 
 	/**

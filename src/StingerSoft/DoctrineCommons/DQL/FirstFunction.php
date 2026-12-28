@@ -12,12 +12,11 @@ declare(strict_types=1);
 
 namespace StingerSoft\DoctrineCommons\DQL;
 
-use Doctrine\DBAL\Platforms\MySqlPlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\ORM\Query\AST\Functions\FunctionNode;
 use Doctrine\ORM\Query\AST\Subselect;
-use Doctrine\ORM\Query\Lexer;
 use Doctrine\ORM\Query\Parser;
 use Doctrine\ORM\Query\QueryException;
 use Doctrine\ORM\Query\SqlWalker;
@@ -50,7 +49,6 @@ class FirstFunction extends FunctionNode {
 	public function getSql(SqlWalker $sqlWalker): string {
 		$sql = $this->subselect->dispatch($sqlWalker);
 		$platform = $sqlWalker->getConnection()->getDatabasePlatform();
-		/** @noinspection PhpDeprecationInspection */
 		if($platform instanceof SQLServerPlatform) {
 			$selectPattern = '/^(\s*SELECT\s+(?:DISTINCT\s+)?)(.*)$/i';
 			$replacePattern = sprintf('$1%s $2', "TOP 1");
@@ -58,7 +56,7 @@ class FirstFunction extends FunctionNode {
 			return '(' . $sql . ')';
 		}
 
-		if($platform instanceof MySqlPlatform || $platform instanceof SqlitePlatform) {
+		if($platform instanceof AbstractMySQLPlatform || $platform instanceof SqlitePlatform) {
 			return '(' . $sql . ' LIMIT 1)';
 		}
 		return '(' . $sql . ')';
