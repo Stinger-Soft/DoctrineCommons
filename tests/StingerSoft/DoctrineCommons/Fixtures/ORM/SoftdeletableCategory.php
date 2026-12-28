@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -9,64 +10,59 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
+
 namespace StingerSoft\DoctrineCommons\Fixtures\ORM;
 
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
-use Gedmo\Mapping\Annotation as Gedmo;
 
-/**
- * @ORM\Entity
- * @Gedmo\SoftDeleteable(fieldName="deletedAt", timeAware=false)
- */
+#[ORM\Entity]
 class SoftdeletableCategory {
 
-	/**
-	 * @ORM\Column(name="id", type="integer")
-	 * @ORM\Id
-	 * @ORM\GeneratedValue(strategy="IDENTITY")
-	 */
-	private $id;
+	#[ORM\Id]
+	#[ORM\Column(type: "integer")]
+	#[ORM\GeneratedValue(strategy: 'IDENTITY')]
+	private ?int $id = null;
 
-	/**
-	 * @ORM\Column
-	 */
-	private $title;
+	#[ORM\Column]
+	private ?string $title = null;
 
-	/**
-	 * @ORM\Column(type="datetime", nullable=true)
-	 */
-	private $deletedAt;
+	#[ORM\Column(type: "datetime", nullable: true)]
+	private ?\DateTimeInterface $deletedAt = null;
 
-	/**
-	 * @ORM\OneToMany(targetEntity="Blog", mappedBy="category")
-	 */
-	private $blogs;
+	#[ORM\OneToMany(targetEntity: Blog::class, mappedBy: "category")]
+	private Collection $blogs;
 
-	public function getId() {
+	public function __construct() {
+		$this->blogs = new ArrayCollection();
+	}
+
+	public function getId(): ?int {
 		return $this->id;
 	}
 
-	public function setTitle($title) {
+	public function setTitle(?string $title): void {
 		$this->title = $title;
 	}
 
-	public function getTitle() {
+	public function getTitle(): ?string {
 		return $this->title;
 	}
 
-	public function getDeletedAt() {
+	public function getDeletedAt(): ?\DateTimeInterface {
 		return $this->deletedAt;
 	}
 
-	public function setDeletedAt($deletedAt) {
+	public function setDeletedAt(?\DateTimeInterface $deletedAt): void {
 		$this->deletedAt = $deletedAt;
 	}
 
-	public function getEntityLabel() {
+	public function getEntityLabel(): string {
 		return 'DeleteableCategory';
 	}
 
-	public function getEntityLabelTranslationDomain() {
+	public function getEntityLabelTranslationDomain(): string {
 		return '';
 	}
 }

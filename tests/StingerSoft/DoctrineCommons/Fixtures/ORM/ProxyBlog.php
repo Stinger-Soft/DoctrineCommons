@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -11,36 +12,18 @@
  */
 namespace StingerSoft\DoctrineCommons\Fixtures\ORM;
 
-use Doctrine\ORM\Mapping as ORM;
-use Doctrine\ORM\Proxy\Proxy;
+use Doctrine\Persistence\Proxy;
 
 class ProxyBlog implements Proxy {
 
-	public function __load() {
+	public function __load(): void {
 	}
 
-	public function __isInitialized() {
+	public function __isInitialized(): bool {
+		return false;
 	}
 
-	public function __setInitialized($initialized) {
-	}
-
-	public function __setInitializer(\Closure $initializer = null) {
-	}
-
-	public function __getInitializer() {
-	}
-
-	public function __setCloner(\Closure $cloner = null) {
-	}
-
-	public function __getCloner() {
-	}
-
-	public function __getLazyProperties() {
-	}
-	
-	public function getId() {
+	public function getId(): ?int {
 		return 0;
 	}
 }

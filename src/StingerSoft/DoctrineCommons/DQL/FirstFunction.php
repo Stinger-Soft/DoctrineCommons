@@ -1,4 +1,6 @@
 <?php
+declare(strict_types=1);
+
 /*
  * This file is part of the PEC Platform pecplatformdevelopment.
  *
@@ -10,17 +12,15 @@
 
 namespace StingerSoft\DoctrineCommons\DQL;
 
-use Doctrine\DBAL\DBALException;
-use Doctrine\DBAL\Platforms\MySqlPlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
-use Doctrine\ORM\Query\AST\ASTException;
 use Doctrine\ORM\Query\AST\Functions\FunctionNode;
 use Doctrine\ORM\Query\AST\Subselect;
-use Doctrine\ORM\Query\Lexer;
 use Doctrine\ORM\Query\Parser;
 use Doctrine\ORM\Query\QueryException;
 use Doctrine\ORM\Query\SqlWalker;
+use Doctrine\ORM\Query\TokenType;
 
 /**
  * FirstFunction ::=
@@ -28,27 +28,25 @@ use Doctrine\ORM\Query\SqlWalker;
  */
 class FirstFunction extends FunctionNode {
 	/**
-	 * @var Subselect
+	 * @var Subselect|null
 	 */
-	private $subselect;
+	private ?Subselect $subselect = null;
 
 	/**
 	 * {@inheritdoc}
 	 * @throws QueryException
 	 */
-	public function parse(Parser $parser) {
-		$parser->match(Lexer::T_IDENTIFIER);
-		$parser->match(Lexer::T_OPEN_PARENTHESIS);
+	public function parse(Parser $parser): void {
+		$parser->match(TokenType::T_IDENTIFIER);
+		$parser->match(TokenType::T_OPEN_PARENTHESIS);
 		$this->subselect = $parser->Subselect();
-		$parser->match(Lexer::T_CLOSE_PARENTHESIS);
+		$parser->match(TokenType::T_CLOSE_PARENTHESIS);
 	}
 
 	/**
 	 * {@inheritdoc}
-	 * @throws DBALException
-	 * @throws ASTException
 	 */
-	public function getSql(SqlWalker $sqlWalker) {
+	public function getSql(SqlWalker $sqlWalker): string {
 		$sql = $this->subselect->dispatch($sqlWalker);
 		$platform = $sqlWalker->getConnection()->getDatabasePlatform();
 		if($platform instanceof SQLServerPlatform) {
@@ -58,7 +56,7 @@ class FirstFunction extends FunctionNode {
 			return '(' . $sql . ')';
 		}
 
-		if($platform instanceof MySqlPlatform || $platform instanceof SqlitePlatform) {
+		if($platform instanceof AbstractMySQLPlatform || $platform instanceof SqlitePlatform) {
 			return '(' . $sql . ' LIMIT 1)';
 		}
 		return '(' . $sql . ')';

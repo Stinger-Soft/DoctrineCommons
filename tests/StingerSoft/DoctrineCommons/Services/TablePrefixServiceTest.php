@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -9,156 +10,96 @@
  * For the full copyright and license information, please view the LICENSE
  * file that was distributed with this source code.
  */
+
 namespace StingerSoft\DoctrineCommons\Services;
 
-use Doctrine\DBAL\Platforms\MySqlPlatform;
-use Doctrine\ORM\EntityManager;
+use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
+use Doctrine\DBAL\Platforms\AbstractPlatform;
+use Doctrine\DBAL\Platforms\MySQLPlatform;
+use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Event\LoadClassMetadataEventArgs;
-use Doctrine\ORM\Mapping\ClassMetadataInfo;
-use Doctrine\DBAL\Platforms\SqlitePlatform;
+use Doctrine\ORM\Mapping\ClassMetadata;
+use Doctrine\ORM\Mapping\ManyToManyOwningSideMapping;
 use PHPUnit\Framework\TestCase;
 
 class TablePrefixServiceTest extends TestCase {
 
-	public static $assocMappingBefore = array(
-		'groups' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'user_group',
-				'prefixed' => false 
-			) 
-		),
-		'roles' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'user_roles',
-				'prefixed' => true 
-			) 
-		),
-		'addresses' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'user_addresses' 
-			) 
-		) 
-	);
+	private TablePrefixService $prefixService;
 
-	public static $assocMappingAfter = array(
-		'groups' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'platform_user_group',
-				'prefixed' => true 
-			) 
-		),
-		'roles' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'user_roles',
-				'prefixed' => true 
-			) 
-		),
-		'addresses' => array(
-			'type' => ClassMetadataInfo::MANY_TO_MANY,
-			'joinTable' => array(
-				'name' => 'platform_user_addresses',
-				'prefixed' => true 
-			) 
-		) 
-	);
-
-	/**
-	 *
-	 * @var TablePrefixService
-	 */
-	protected $prefixService;
-
-	public function setUp() {
+	protected function setUp(): void {
 		$this->prefixService = new TablePrefixService();
 	}
 
-	public function testService() {
-		$this->assertInstanceOf('StingerSoft\DoctrineCommons\Services\TablePrefixService', $this->prefixService);
+	public function testSubscribedEvents(): void {
+		$this->assertContains('loadClassMetadata', $this->prefixService->getSubscribedEvents());
 	}
 
-	public function testSubscribedEvents() {
-		$this->assertArraySubset(array(
-			'loadClassMetadata' 
-		), $this->prefixService->getSubscribedEvents());
+	public function testPrefixesTableAndJoinTables(): void {
+		$cm = $this->createMetadata('User');
+		$this->load($cm);
+		$this->assertSame('platform_user', $cm->getTableName());
+		$this->assertSame('platform_user_group', $this->getJoinTableName($cm));
 	}
 
-	public function testSingleInheritanceWithoutRoot() {
-		$cm = $this->mockEventArgs();
-		$cm->method('isInheritanceTypeSingleTable')->will($this->returnValue(true));
-		$cm->method('isRootEntity')->will($this->returnValue(false));
-		
-		$args = new LoadClassMetadataEventArgs($cm, $this->mockEntityManager());
-		$this->assertNull($this->prefixService->loadClassMetadata($args));
-		$this->assertEquals($cm->associationMappings, self::$assocMappingBefore);
+	public function testInheritedJoinTableIsPrefixedOnce(): void {
+		$parent = $this->createMetadata('User');
+		$this->load($parent);
+		$child = $this->createMetadata('Admin');
+		// The ORM clones the mapping of the parent, but both share the join table
+		$child->associationMappings['groups'] = clone $parent->associationMappings['groups'];
+		$this->load($child);
+		$this->assertSame('platform_admin', $child->getTableName());
+		$this->assertSame('platform_user_group', $this->getJoinTableName($child));
 	}
 
-	public function testloadClassMetadata() {
-		$cm = $this->mockEventArgs();
-		$cm->method('isInheritanceTypeSingleTable')->will($this->returnValue(true));
-		$cm->method('isRootEntity')->will($this->returnValue(true));
-		
-		$args = new LoadClassMetadataEventArgs($cm, $this->mockEntityManager());
-		$this->assertNull($this->prefixService->loadClassMetadata($args));
-		$this->assertEquals($cm->associationMappings, self::$assocMappingAfter);
+	public function testSingleTableInheritanceKeepsTableOfRoot(): void {
+		$cm = $this->createMetadata('Admin');
+		$cm->setInheritanceType(ClassMetadata::INHERITANCE_TYPE_SINGLE_TABLE);
+		$cm->rootEntityName = 'StingerSoft\PlatformBundle\Entity\User';
+		$this->load($cm);
+		$this->assertSame('admin', $cm->getTableName());
+		$this->assertSame('user_group', $this->getJoinTableName($cm));
 	}
 
-	public function testInvalidNamespace() {
-		$cm = $this->mockEventArgs();
-		$cm->method('isInheritanceTypeSingleTable')->will($this->returnValue(true));
-		$cm->method('isRootEntity')->will($this->returnValue(true));
+	public function testNamespaceWithoutBundle(): void {
+		$cm = $this->createMetadata('User');
 		$cm->namespace = 'Test';
-		
-		$args = new LoadClassMetadataEventArgs($cm, $this->mockEntityManager());
-		$this->assertNull($this->prefixService->loadClassMetadata($args));
-		$this->assertEquals($cm->associationMappings, self::$assocMappingBefore);
+		$this->load($cm);
+		$this->assertSame('user', $cm->getTableName());
+		$this->assertSame('user_group', $this->getJoinTableName($cm));
 	}
-	
-	public function testSqlite() {
-		$cm = $this->mockEventArgs();
-		$cm->method('isInheritanceTypeSingleTable')->will($this->returnValue(true));
-		$cm->method('isRootEntity')->will($this->returnValue(true));
-	
-		$args = new LoadClassMetadataEventArgs($cm, $this->mockEntityManager(SqlitePlatform::class));
-		$args->getClassMetadata()->table = array('name' => 'test', 'indexes' => array('name' => 'params'));
-		$this->assertNull($this->prefixService->loadClassMetadata($args));
-		$this->assertEquals($cm->associationMappings, self::$assocMappingAfter);
-		$this->assertEquals(array('platform_platform_test_name' => 'params'), $cm->table['indexes']);
+
+	public function testSqliteIndexesContainTheTableName(): void {
+		$cm = $this->createMetadata('User');
+		$cm->table['indexes'] = array('name' => array('columns' => array('name')));
+		$this->load($cm, DriverManager::getConnection(array('driver' => 'pdo_sqlite', 'memory' => true))->getDatabasePlatform());
+		$this->assertSame(array('platform_platform_user_name' => array('columns' => array('name'))), $cm->table['indexes']);
 	}
-	
-	protected function mockEventArgs() {
-		$cm = $this->getMockBuilder('Doctrine\ORM\Mapping\ClassMetadata')->setMethods(array(
-			'getAssociationMappings',
-			'getEntityManager',
-			'isInheritanceTypeSingleTable',
-			'isRootEntity'
-		))->setConstructorArgs(array(
-			'StingerSoftPlatform:User' 
-		))->getMock();
-		$cm->namespace = 'StingerSoft\PlatformBundle\Entity\User';
-		$cm->associationMappings = self::$assocMappingBefore;
-		$cm->method('getAssociationMappings')->will($this->returnValue($cm->associationMappings));
-		$cm->method('getEntityManager')->will($this->returnValue($this->mockEntityManager()));
-		// $cm->method('getConnection')->will($this->returnSelf());
-		// $cm->method('getDatabasePlatform')->will($this->returnValue(null));
+
+	private function createMetadata(string $name): ClassMetadata {
+		$cm = new ClassMetadata('StingerSoft\PlatformBundle\Entity\\' . $name);
+		$cm->namespace = 'StingerSoft\PlatformBundle\Entity';
+		$cm->setPrimaryTable(array('name' => strtolower($name)));
+		$cm->mapManyToMany(array(
+			'fieldName'    => 'groups',
+			'targetEntity' => 'StingerSoft\PlatformBundle\Entity\Group',
+			'joinTable'    => array('name' => 'user_group')
+		));
 		return $cm;
 	}
 
-	protected function mockEntityManager($paltform = MySqlPlatform::class) {
-		$em = $this->getMockBuilder(EntityManager::class)->setMethods(array(
-			'getConnection',
-			'getDatabasePlatform' 
-		))->disableOriginalConstructor()->getMockForAbstractClass();
-		$em->method('getConnection')->will($this->returnSelf());
-		$em->method('getDatabasePlatform')->will($this->returnValue($this->mockPlatform($paltform)));
-		return $em;
+	private function getJoinTableName(ClassMetadata $cm): string {
+		$mapping = $cm->associationMappings['groups'];
+		$this->assertInstanceOf(ManyToManyOwningSideMapping::class, $mapping);
+		return $mapping->joinTable->name;
 	}
 
-	protected function mockPlatform($paltform) {
-		return $this->getMockBuilder($paltform)->disableOriginalConstructor()->getMock();
+	private function load(ClassMetadata $cm, AbstractPlatform $platform = new MySQLPlatform()): void {
+		$connection = $this->createStub(Connection::class);
+		$connection->method('getDatabasePlatform')->willReturn($platform);
+		$em = $this->createStub(EntityManagerInterface::class);
+		$em->method('getConnection')->willReturn($connection);
+		$this->prefixService->loadClassMetadata(new LoadClassMetadataEventArgs($cm, $em));
 	}
 }

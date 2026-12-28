@@ -1,5 +1,6 @@
 <?php /** @noinspection SqlNoDataSourceInspection */
 /** @noinspection SqlDialectInspection */
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -14,8 +15,6 @@
 namespace StingerSoft\DoctrineCommons\Utils;
 
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\DBALException;
-use PDO;
 use function count;
 
 /**
@@ -29,12 +28,12 @@ class JsonExporter implements ExporterInterface {
 	 *
 	 * @var Connection
 	 */
-	protected $connection;
+	protected Connection $connection;
 
 	/**
 	 * @var callable[]
 	 */
-	protected $listeners = array();
+	protected array $listeners = [];
 
 	/**
 	 * Default constructor
@@ -49,10 +48,9 @@ class JsonExporter implements ExporterInterface {
 	 *
 	 * {@inheritdoc}
 	 *
-	 * @throws DBALException
 	 * @see \StingerSoft\DoctrineCommons\Utils\ExporterInterface::exportToFilename()
 	 */
-	public function exportToFilename($filename): int {
+	public function exportToFilename(string $filename): int {
 		$handle = fopen($filename, 'wb');
 		$rows = $this->export($handle);
 		fclose($handle);
@@ -63,9 +61,9 @@ class JsonExporter implements ExporterInterface {
 		$this->listeners[] = $listener;
 	}
 
-	protected function callListeners($currentTableName, $tableNum, $tableCount, $rowNum, $rowCount): void {
+	protected function callListeners(string $currentTableName, int $tableNum, int $tableCount, int $rowNum, int $rowCount): void {
 		foreach($this->listeners as $listener) {
-			call_user_func($listener, $currentTableName, $tableNum, $tableCount, $rowNum, $rowCount);
+			$listener($currentTableName, $tableNum, $tableCount, $rowNum, $rowCount);
 		}
 	}
 
@@ -73,12 +71,11 @@ class JsonExporter implements ExporterInterface {
 	 *
 	 * {@inheritdoc}
 	 *
-	 * @throws DBALException
 	 * @see \StingerSoft\DoctrineCommons\Utils\ExporterInterface::export()
 	 * @noinspection DisconnectedForeachInstructionInspection
 	 */
 	public function export($resource): int {
-		$tables = $this->connection->getSchemaManager()->listTables();
+		$tables = $this->connection->createSchemaManager()->listTables();
 
 		$i = 0;
 		$len = count($tables);
@@ -88,11 +85,11 @@ class JsonExporter implements ExporterInterface {
 		foreach($tables as $table) {
 
 			$useHackForLargeTables = false;
-			$primaryKeys = $table->hasPrimaryKey() ? $table->getPrimaryKeyColumns() : array();
+			$primaryKeys = $table->getPrimaryKey()?->getColumns() ?? array();
 			$lastPrimaryKeyValue = null;
 
 			$countQuery = 'SELECT COUNT(*) as count FROM ' . $table->getName();
-			$count = (int)current($this->connection->executeQuery($countQuery)->fetch(PDO::FETCH_ASSOC));
+			$count = (int)$this->connection->executeQuery($countQuery)->fetchOne();
 			$totalRows += $count;
 
 			if($count > self::CHUNK_SIZE * 10 && count($primaryKeys) === 1) {
@@ -123,8 +120,8 @@ class JsonExporter implements ExporterInterface {
 					$qb->setFirstResult($page * self::CHUNK_SIZE);
 				}
 
-				$stmt = $qb->execute();
-				while(($row = $stmt->fetch(PDO::FETCH_ASSOC)) !== false) {
+				$stmt = $qb->executeQuery();
+				while(($row = $stmt->fetchAssociative()) !== false) {
 					if(isset($row['doctrine_rownum'])) {
 						unset($row['doctrine_rownum']);
 					}
@@ -142,7 +139,7 @@ class JsonExporter implements ExporterInterface {
 			}
 
 			// if not last table
-			if($i != $len - 1) {
+			if($i !== $len - 1) {
 				fwrite($resource, ',');
 			}
 			$i++;

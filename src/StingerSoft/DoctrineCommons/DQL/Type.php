@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -12,12 +13,12 @@
 
 namespace StingerSoft\DoctrineCommons\DQL;
 
-use Doctrine\ORM\Mapping\ClassMetadataInfo;
+use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Query\AST\Functions\FunctionNode;
-use Doctrine\ORM\Query\Lexer;
 use Doctrine\ORM\Query\Parser;
 use Doctrine\ORM\Query\QueryException;
 use Doctrine\ORM\Query\SqlWalker;
+use Doctrine\ORM\Query\TokenType;
 
 /**
  * Based on the work of Jason Hofer: https://gist.github.com/jasonhofer/8420677
@@ -53,7 +54,7 @@ class Type extends FunctionNode {
 	 *
 	 * @var string
 	 */
-	public $dqlAlias;
+	public string $dqlAlias;
 
 	/**
 	 *
@@ -61,15 +62,15 @@ class Type extends FunctionNode {
 	 * @return string
 	 * @throws QueryException
 	 */
-	public function getSql(SqlWalker $sqlWalker) {
+	public function getSql(SqlWalker $sqlWalker): string {
 		$qComp = $sqlWalker->getQueryComponent($this->dqlAlias);
-		/** @var ClassMetadataInfo $class */
-		$class = $qComp ['metadata'];
+		/** @var ClassMetadata $class */
+		$class = $qComp['metadata'];
 		$tableAlias = $sqlWalker->getSQLTableAlias($class->getTableName(), $this->dqlAlias);
-		if(!isset ($class->discriminatorColumn ['name'])) {
+		if($class->discriminatorColumn === null) {
 			throw QueryException::semanticalError('TYPE() only supports entities with a discriminator column.');
 		}
-		return $tableAlias . '.' . $class->discriminatorColumn ['name'];
+		return $tableAlias . '.' . $class->discriminatorColumn->name;
 	}
 
 	/**
@@ -77,10 +78,10 @@ class Type extends FunctionNode {
 	 * @param Parser $parser
 	 * @throws QueryException
 	 */
-	public function parse(Parser $parser) {
-		$parser->match(Lexer::T_IDENTIFIER);
-		$parser->match(Lexer::T_OPEN_PARENTHESIS);
+	public function parse(Parser $parser): void {
+		$parser->match(TokenType::T_IDENTIFIER);
+		$parser->match(TokenType::T_OPEN_PARENTHESIS);
 		$this->dqlAlias = $parser->IdentificationVariable();
-		$parser->match(Lexer::T_CLOSE_PARENTHESIS);
+		$parser->match(TokenType::T_CLOSE_PARENTHESIS);
 	}
 }

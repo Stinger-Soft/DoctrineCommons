@@ -1,5 +1,7 @@
-<?php /** @noinspection SqlNoDataSourceInspection */
-/** @noinspection SqlDialectInspection */
+<?php /** @noinspection SqlDialectInspection */
+/** @noinspection SqlNoDataSourceInspection */
+declare(strict_types=1);
+
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -13,17 +15,15 @@
 
 namespace StingerSoft\DoctrineCommons\Utils;
 
-use Doctrine\Common\Persistence\AbstractManagerRegistry;
-use Doctrine\Common\Persistence\Mapping\ClassMetadata;
-use Doctrine\Common\Util\ClassUtils;
+use Doctrine\Persistence\ManagerRegistry;
+use Doctrine\Persistence\Mapping\ClassMetadata;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\Platforms\MySqlPlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
-use Doctrine\ORM\Proxy\Proxy;
+use Doctrine\Persistence\Proxy;
 use Exception;
 use InvalidArgumentException;
 use LogicException;
-use PDO;
 use ReflectionClass;
 use ReflectionException;
 use Symfony\Component\HttpKernel\KernelInterface;
@@ -36,21 +36,21 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 
 	/**
 	 *
-	 * @var AbstractManagerRegistry
+	 * @var ManagerRegistry
 	 */
-	private $registry;
+	private ManagerRegistry $registry;
 
 	/**
 	 *
-	 * @var KernelInterface
+	 * @var KernelInterface|null
 	 */
-	private $kernel;
+	private ?KernelInterface $kernel;
 
 	/**
 	 *
 	 * @var TranslatorInterface
 	 */
-	private $translator;
+	private TranslatorInterface $translator;
 
 	/**
 	 *
@@ -61,11 +61,11 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	/**
 	 * Default constructor
 	 *
-	 * @param AbstractManagerRegistry $registry
-	 * @param TranslatorInterface $translator
-	 * @param KernelInterface $kernel
+	 * @param ManagerRegistry $registry
+	 * @param TranslatorInterface     $translator
+	 * @param KernelInterface|null    $kernel
 	 */
-	public function __construct(AbstractManagerRegistry $registry, TranslatorInterface $translator, KernelInterface $kernel = null) {
+	public function __construct(ManagerRegistry $registry, TranslatorInterface $translator, ?KernelInterface $kernel = null) {
 		$this->kernel = $kernel;
 		$this->registry = $registry;
 		$this->translator = $translator;
@@ -112,7 +112,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 			}
 			if($callback($m->getReflectionClass(), $m)) {
 				if($groupByBundle) {
-					$bundle = $this->getBundleName($m->getName());
+					$bundle = $this->getBundleName($m->getName()) ?? '';
 					if(!array_key_exists($bundle, $entities)) {
 						$entities[$bundle] = array();
 					}
@@ -134,13 +134,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	public function getHumanReadableEntityName($entity): ?string {
 		if(is_object($entity)) {
 			if(method_exists($entity, 'getEntityLabel') && method_exists($entity, 'getEntityLabelTranslationDomain')) {
-				return $this->translator->trans(call_user_func(array(
-					$entity,
-					'getEntityLabel'
-				)), array(), call_user_func(array(
-					$entity,
-					'getEntityLabelTranslationDomain'
-				)));
+				return $this->translator->trans($entity->getEntityLabel(), array(), $entity->getEntityLabelTranslationDomain());
 			}
 			return $this->getShortClassName(get_class($entity));
 		}
@@ -184,7 +178,12 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 		if(is_object($entity)) {
 			$entity = get_class($entity);
 		}
-		$dataBaseNamespace = substr($entity, 0, strpos($entity, '\\Entity\\'));
+
+		$entityPos = strpos($entity, '\\Entity\\');
+		if($entityPos === false) {
+			return null;
+		}
+		$dataBaseNamespace = substr($entity, 0, $entityPos);
 		foreach($bundles as $type => $bundle) {
 			$bundleRefClass = new ReflectionClass($bundle);
 			if($bundleRefClass->getNamespaceName() === $dataBaseNamespace) {
@@ -200,7 +199,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 *
 	 * @see \StingerSoft\DoctrineCommons\Utils\DoctrineFunctionsInterface::unproxifyFilter()
 	 */
-	public function unproxifyFilter($object) {
+	public function unproxifyFilter($object): ?object {
 		try {
 			if(!is_object($object)) {
 				return null;
@@ -209,7 +208,10 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 				return $object;
 			}
 
-			$class = ClassUtils::getClass($object);
+			$class = get_parent_class($object);
+			if($class === false) {
+				return null;
+			}
 			$em = $this->registry->getManagerForClass($class);
 			if($em === null) {
 				return null;
@@ -245,9 +247,9 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	public function allowIdentityInserts(Connection $connection, string $tableName): void {
 		if($connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$res = $connection->executeQuery("SELECT OBJECTPROPERTY(OBJECT_ID('$tableName'), 'TableHasIdentity')");
-			$identity = $res->fetch(PDO::FETCH_NUM);
+			$identity = $res->fetchNumeric();
 			if($identity[0]) {
-				$connection->executeUpdate("SET IDENTITY_INSERT $tableName ON;");
+				$connection->executeStatement("SET IDENTITY_INSERT $tableName ON;");
 			}
 		} else {
 			throw new LogicException('Method "' . __METHOD__ . '" not implemented for this platform');
@@ -262,9 +264,9 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	public function denyIdentityInserts(Connection $connection, string $tableName): void {
 		if($connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$res = $connection->executeQuery("SELECT OBJECTPROPERTY(OBJECT_ID('$tableName'), 'TableHasIdentity')");
-			$identity = $res->fetch(PDO::FETCH_NUM);
+			$identity = $res->fetchNumeric();
 			if($identity[0]) {
-				$connection->executeUpdate("SET IDENTITY_INSERT $tableName OFF;");
+				$connection->executeStatement("SET IDENTITY_INSERT $tableName OFF;");
 			}
 		} else {
 			throw new LogicException('Method "' . __METHOD__ . '" not implemented for this platform');
@@ -295,13 +297,13 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 			and o.name = '$tableName'
 			order by o.[name], i.[name], ic.is_included_column, ic.key_ordinal;";
 			$indexStmt = $connection->executeQuery($indexQuery);
-			foreach($indexStmt->fetchAll() as $index) {
+			foreach($indexStmt->fetchAllAssociative() as $index) {
 				$this->dropIndexByName($connection, $index['TableName'], $index['IndexName']);
 			}
-		} else if($platform instanceof MySqlPlatform) {
+		} else if($platform instanceof AbstractMySQLPlatform) {
 			$indexQuery = "SHOW INDEX FROM $tableName WHERE Column_name = '$columnName'";
 			$indexStmt = $connection->executeQuery($indexQuery);
-			foreach($indexStmt->fetchAll() as $index) {
+			foreach($indexStmt->fetchAllAssociative() as $index) {
 				$this->dropIndexByName($connection, $index['Table'], $index['Key_name']);
 			}
 		} else {
@@ -320,7 +322,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 			if($this->hasIndex($connection, $tableName, $indexName)) {
 				$connection->executeQuery('DROP INDEX ' . $indexName . ' ON ' . $tableName);
 			}
-		} else if($platform instanceof MySqlPlatform) {
+		} else if($platform instanceof AbstractMySQLPlatform) {
 			$connection->executeQuery('ALTER TABLE ' . $tableName . ' DROP INDEX ' . $indexName);
 		} else {
 			throw new LogicException('Method "' . __METHOD__ . '" not implemented for this platform');
@@ -335,7 +337,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	public function hasIndex(Connection $connection, string $tableName, string $indexName): bool {
 		$platform = $connection->getDatabasePlatform();
 		if($platform instanceof SQLServerPlatform) {
-			return $connection->executeQuery("SELECT COUNT(*) FROM sys.indexes WHERE name='" . $indexName . "' AND object_id = OBJECT_ID('" . $tableName . "')")->fetch(PDO::FETCH_COLUMN) > 0;
+			return $connection->executeQuery("SELECT COUNT(*) FROM sys.indexes WHERE name='" . $indexName . "' AND object_id = OBJECT_ID('" . $tableName . "')")->fetchOne() > 0;
 		}
 		throw new LogicException('Method "' . __METHOD__ . '" not implemented for this platform');
 	}
@@ -347,15 +349,15 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 */
 	public function hasForeignKey(Connection $connection, string $tableName, string $columnName): bool {
 		$platform = $connection->getDatabasePlatform();
-		if($platform instanceof MySqlPlatform) {
+		if($platform instanceof AbstractMySQLPlatform) {
 			$foreignKeyQuery = "SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA = '" . $connection->getDatabase() . "' AND  TABLE_NAME = '$tableName' AND COLUMN_NAME = '$columnName' AND CONSTRAINT_NAME <> 'PRIMARY'";
 			$foreignKeyStmt = $connection->executeQuery($foreignKeyQuery);
-			return count($foreignKeyStmt->fetchAll()) > 0;
+			return count($foreignKeyStmt->fetchAllAssociative()) > 0;
 		}
 		if($platform instanceof SQLServerPlatform) {
 			$foreignKeyQuery = "SELECT f.name, OBJECT_NAME(f.parent_object_id) TableName, COL_NAME(fc.parent_object_id,fc.parent_column_id) ColName FROM sys.foreign_keys AS f INNER JOIN sys.foreign_key_columns AS fc ON f.OBJECT_ID = fc.constraint_object_id INNER JOIN sys.tables t ON t.OBJECT_ID = fc.parent_object_id WHERE OBJECT_NAME (f.parent_object_id) = '$tableName' AND COL_NAME(fc.parent_object_id,fc.parent_column_id) = '$columnName'";
 			$foreignKeyStmt = $connection->executeQuery($foreignKeyQuery);
-			return count($foreignKeyStmt->fetchAll()) > 0;
+			return count($foreignKeyStmt->fetchAllAssociative()) > 0;
 		}
 		throw new LogicException('Method "' . __METHOD__ . '" not implemented for this platform');
 	}
@@ -367,10 +369,10 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 */
 	public function dropForeignKey(Connection $connection, string $tableName, string $columnName): void {
 		$platform = $connection->getDatabasePlatform();
-		if($platform instanceof MySqlPlatform) {
+		if($platform instanceof AbstractMySQLPlatform) {
 			$foreignKeyQuery = "SELECT DISTINCT TABLE_NAME, CONSTRAINT_NAME FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE WHERE CONSTRAINT_SCHEMA = '" . $connection->getDatabase() . "' AND TABLE_NAME = '$tableName' AND COLUMN_NAME = '$columnName' AND CONSTRAINT_NAME <> 'PRIMARY'";
 			$foreignKeyStmt = $connection->executeQuery($foreignKeyQuery);
-			foreach($foreignKeyStmt->fetchAll() as $index) {
+			foreach($foreignKeyStmt->fetchAllAssociative() as $index) {
 				$this->dropForeignKeyByName($connection, $index['TABLE_NAME'], $index['CONSTRAINT_NAME']);
 			}
 			return;
@@ -378,7 +380,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 		if($platform instanceof SQLServerPlatform) {
 			$foreignKeyQuery = "SELECT f.name, OBJECT_NAME(f.parent_object_id) TableName, COL_NAME(fc.parent_object_id,fc.parent_column_id) ColName FROM sys.foreign_keys AS f INNER JOIN sys.foreign_key_columns AS fc ON f.OBJECT_ID = fc.constraint_object_id INNER JOIN sys.tables t ON t.OBJECT_ID = fc.parent_object_id WHERE OBJECT_NAME (f.parent_object_id) = '$tableName' AND COL_NAME(fc.parent_object_id,fc.parent_column_id) = '$columnName'";
 			$foreignKeyStmt = $connection->executeQuery($foreignKeyQuery);
-			foreach($foreignKeyStmt->fetchAll() as $index) {
+			foreach($foreignKeyStmt->fetchAllAssociative() as $index) {
 				$this->dropForeignKeyByName($connection, $index['TableName'], $index['name']);
 			}
 			return;
@@ -393,7 +395,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 */
 	public function dropForeignKeyByName(Connection $connection, string $tableName, string $keyName): void {
 		$platform = $connection->getDatabasePlatform();
-		if($platform instanceof MySqlPlatform) {
+		if($platform instanceof AbstractMySQLPlatform) {
 			$connection->executeQuery('ALTER TABLE ' . $tableName . ' DROP FOREIGN KEY ' . $keyName);
 			return;
 		}
@@ -410,7 +412,7 @@ class DoctrineFunctions implements DoctrineFunctionsInterface {
 	 * @param string|null $managerName
 	 * @return ClassMetadata[]
 	 */
-	protected function getAllMetadata(string $managerName = null): array {
+	protected function getAllMetadata(?string $managerName = null): array {
 		if(!$this->allMetadata) {
 			$this->allMetadata = $this->registry->getManager($managerName)->getMetadataFactory()->getAllMetadata();
 		}

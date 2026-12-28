@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -14,12 +15,10 @@ namespace StingerSoft\DoctrineCommons\Utils;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ConnectionException;
-use Doctrine\DBAL\DBALException;
-use Doctrine\DBAL\Platforms\MySqlPlatform;
+use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use Doctrine\DBAL\Platforms\SqlitePlatform;
 use Doctrine\DBAL\Platforms\SQLServerPlatform;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
-use PDO;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Output\OutputInterface;
 use function count;
@@ -32,33 +31,33 @@ class JsonImporter implements ImporterService {
 	 *
 	 * @var Connection
 	 */
-	protected $connection;
+	protected Connection $connection;
 	/**
 	 *
 	 * @var AbstractSchemaManager
 	 */
-	protected $schemaManager;
+	protected AbstractSchemaManager $schemaManager;
 	/**
 	 *
 	 * @var OutputInterface
 	 */
-	protected $output;
+	protected ?OutputInterface $output;
 	/**
 	 * @var string[]
 	 */
-	protected $tableMapping = array();
+	protected array $tableMapping = [];
 	/**
 	 * @var MultipleInsert
 	 */
-	protected $multipleInsert;
+	protected MultipleInsert $multipleInsert;
 	/**
 	 * @var int
 	 */
-	protected $statementCounter = 0;
+	protected int $statementCounter = 0;
 	/**
 	 * @var int
 	 */
-	protected $multipleInsertCounter = 0;
+	protected int $multipleInsertCounter = 0;
 
 	/**
 	 * Default constructor
@@ -66,35 +65,32 @@ class JsonImporter implements ImporterService {
 	 * @param Connection $connection
 	 * @param OutputInterface|null $output
 	 */
-	public function __construct(Connection $connection, OutputInterface $output = null) {
+	public function __construct(Connection $connection, ?OutputInterface $output = null) {
 		$this->connection = $connection;
-		$this->schemaManager = $connection->getSchemaManager();
+		$this->schemaManager = $connection->createSchemaManager();
 		$this->output = $output;
 		$this->multipleInsert = new MultipleInsert($this->connection);
-		$tables = $this->connection->getSchemaManager()->listTables();
-		foreach($tables as $table) {
-			$this->tableMapping[] = $table->getName();
-		}
+		$this->tableMapping = $this->schemaManager->listTableNames();
 	}
 
 	/**
 	 *
 	 * {@inheritdoc}
 	 *
-	 * @throws DBALException
 	 * @see \StingerSoft\DoctrineCommons\Utils\ImporterService::import()
 	 */
 	public function import(string $filename): void {
-		$data = json_decode(file_get_contents($filename), true);
+		$data = json_decode(file_get_contents($filename), true, 512, JSON_THROW_ON_ERROR);
 		$this->connection->beginTransaction();
 		$this->before();
 		foreach($data as $table => $tableData) {
-			$table = $this->getLocalTableName($table);
-			if(!$this->schemaManager->tablesExist(array(
+			$tableName = $table;
+			$table = $this->getLocalTableName($tableName);
+			if($table === null || !$this->schemaManager->tablesExist(array(
 				$table
 			))) {
 				if($this->output) {
-					$this->output->writeln('<error> Table ' . $table . ' does not exist! Skipping</error>');
+					$this->output->writeln('<error> Table ' . $tableName . ' does not exist! Skipping</error>');
 				}
 				continue;
 			}
@@ -141,16 +137,15 @@ class JsonImporter implements ImporterService {
 	 *
 	 * @param string $tableName
 	 *            The name of the table to be filled with data
-	 * @throws DBALException
 	 */
 	public function beforeTable(string $tableName): void {
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->multipleInsert->execute();
 			$this->multipleInsertCounter = 0;
 			$res = $this->connection->executeQuery("SELECT OBJECTPROPERTY(OBJECT_ID('$tableName'), 'TableHasIdentity')");
-			$identity = $res->fetch(PDO::FETCH_NUM);
+			$identity = $res->fetchNumeric();
 			if($identity[0]) {
-				$this->connection->executeUpdate("SET IDENTITY_INSERT $tableName ON;");
+				$this->connection->executeStatement("SET IDENTITY_INSERT $tableName ON;");
 			}
 		}
 	}
@@ -160,16 +155,15 @@ class JsonImporter implements ImporterService {
 	 *
 	 * @param string $tableName
 	 *            The name of the table to be filled with data
-	 * @throws DBALException
 	 */
 	public function afterTable(string $tableName): void {
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
 			$this->multipleInsert->execute();
 			$this->multipleInsertCounter = 0;
 			$res = $this->connection->executeQuery("SELECT OBJECTPROPERTY(OBJECT_ID('$tableName'), 'TableHasIdentity')");
-			$identity = $res->fetch(PDO::FETCH_NUM);
+			$identity = $res->fetchNumeric();
 			if($identity[0]) {
-				$this->connection->executeUpdate("SET IDENTITY_INSERT $tableName OFF;");
+				$this->connection->executeStatement("SET IDENTITY_INSERT $tableName OFF;");
 			}
 		}
 	}
@@ -179,7 +173,6 @@ class JsonImporter implements ImporterService {
 	 * @param array $data
 	 * @param array $types
 	 * @throws ConnectionException
-	 * @throws DBALException
 	 */
 	public function insert(string $tableExpression, array $data, array $types = []): void {
 		$this->multipleInsertCounter += count($data);
@@ -215,29 +208,30 @@ class JsonImporter implements ImporterService {
 
 	/**
 	 * Executed before the import is started
-	 * @throws DBALException
 	 */
 	protected function before(): void {
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
-			$this->connection->executeUpdate('EXEC sp_msforeachtable "ALTER TABLE ? NOCHECK CONSTRAINT all"');
-		} else if($this->connection->getDatabasePlatform() instanceof MySqlPlatform) {
-			$this->connection->executeUpdate('SET FOREIGN_KEY_CHECKS=0');
+			$this->connection->executeStatement('EXEC sp_msforeachtable "ALTER TABLE ? NOCHECK CONSTRAINT all"');
+		} else if($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+			$this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=0');
 		} else if($this->connection->getDatabasePlatform() instanceof SqlitePlatform) {
-			$this->connection->executeUpdate('PRAGMA foreign_keys = OFF');
+			$this->connection->executeStatement('PRAGMA foreign_keys = OFF');
 		}
 	}
 
 	/**
 	 * Executed after the import is finished
-	 * @throws DBALException
 	 */
 	protected function after(): void {
+		// Write the rows which did not fill a whole chunk
+		$this->multipleInsert->execute();
+		$this->multipleInsertCounter = 0;
 		if($this->connection->getDatabasePlatform() instanceof SQLServerPlatform) {
-			$this->connection->executeUpdate('exec sp_msforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT all"');
-		} else if($this->connection->getDatabasePlatform() instanceof MySqlPlatform) {
-			$this->connection->executeUpdate('SET FOREIGN_KEY_CHECKS=1');
+			$this->connection->executeStatement('exec sp_msforeachtable "ALTER TABLE ? WITH CHECK CHECK CONSTRAINT all"');
+		} else if($this->connection->getDatabasePlatform() instanceof AbstractMySQLPlatform) {
+			$this->connection->executeStatement('SET FOREIGN_KEY_CHECKS=1');
 		} else if($this->connection->getDatabasePlatform() instanceof SqlitePlatform) {
-			$this->connection->executeUpdate('PRAGMA foreign_keys = ON');
+			$this->connection->executeStatement('PRAGMA foreign_keys = ON');
 		}
 	}
 }

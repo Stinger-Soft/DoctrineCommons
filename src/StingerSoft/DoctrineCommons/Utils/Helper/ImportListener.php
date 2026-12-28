@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -14,7 +15,6 @@ namespace StingerSoft\DoctrineCommons\Utils\Helper;
 
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ConnectionException;
-use Doctrine\DBAL\DBALException;
 use Doctrine\DBAL\Schema\AbstractSchemaManager;
 use JsonStreamingParser\Listener\IdleListener;
 use StingerSoft\DoctrineCommons\Utils\JsonImporter;
@@ -30,82 +30,82 @@ class ImportListener extends IdleListener {
 	 *
 	 * @var integer
 	 */
-	protected $entries = 0;
+	protected int $entries = 0;
 
 	/**
 	 *
 	 * @var integer
 	 */
-	protected $level = 0;
+	protected int $level = 0;
 
 	/**
 	 *
-	 * @var string
+	 * @var string|null
 	 */
-	protected $currentTable;
+	protected ?string $currentTable = null;
 
 	/**
 	 *
-	 * @var string
+	 * @var string|null
 	 */
-	protected $currentField;
-
-	/**
-	 *
-	 * @var string[]
-	 */
-	protected $nonExistingTables = array();
+	protected ?string $currentField = null;
 
 	/**
 	 *
 	 * @var string[]
 	 */
-	protected $existingTables = array();
+	protected array $nonExistingTables = [];
 
 	/**
 	 *
-	 * @var array
+	 * @var string[]
 	 */
-	protected $rowData;
+	protected array $existingTables = [];
+
+	/**
+	 *
+	 * @var array|null
+	 */
+	protected ?array $rowData = null;
 
 	/**
 	 * The console output channel
 	 *
 	 * @var OutputInterface
 	 */
-	protected $output;
+	protected ?OutputInterface $output;
 
 	/**
 	 * The schema manager to check if a table exists
 	 *
 	 * @var AbstractSchemaManager
 	 */
-	protected $schemaManager;
+	protected AbstractSchemaManager $schemaManager;
 
 	/**
 	 * The database connection
 	 *
 	 * @var Connection
 	 */
-	protected $connection;
+	protected Connection $connection;
 
 	/**
 	 * Console helper to render a progress bar
 	 *
-	 * @var ProgressBar
+	 * @var ProgressBar|null
 	 */
-	protected $progressbar;
+	protected ?ProgressBar $progressbar = null;
 
 	/**
 	 *
 	 * @var JsonImporter
 	 */
-	protected $jsonImporter;
+	protected JsonImporter $jsonImporter;
 
 	/**
 	 * @var string[]
 	 */
-	protected $tableMapping = array();
+	protected array $tableMapping = array();
 
 
 	/**
@@ -122,7 +122,7 @@ class ImportListener extends IdleListener {
 	 * @param int $maxEntries
 	 *            The maximum amount of entries which should be imported
 	 */
-	public function __construct(JsonImporter $jsonImporter, AbstractSchemaManager $schemaManager, Connection $connection, $maxEntries = null, OutputInterface $output = null) {
+	public function __construct(JsonImporter $jsonImporter, AbstractSchemaManager $schemaManager, Connection $connection, $maxEntries = null, ?OutputInterface $output = null) {
 		$this->output = $output;
 		if($this->output !== null && $maxEntries !== null) {
 			$this->progressbar = new ProgressBar($output, $maxEntries);
@@ -130,10 +130,7 @@ class ImportListener extends IdleListener {
 		$this->connection = $connection;
 		$this->schemaManager = $schemaManager;
 		$this->jsonImporter = $jsonImporter;
-		$tables = $this->connection->getSchemaManager()->listTables();
-		foreach($tables as $table) {
-			$this->tableMapping[] = $table->getName();
-		}
+		$this->tableMapping = $schemaManager->listTableNames();
 	}
 
 	/**
@@ -178,7 +175,6 @@ class ImportListener extends IdleListener {
 	 * {@inheritdoc}
 	 *
 	 * @throws ConnectionException
-	 * @throws DBALException
 	 * @see \JsonStreamingParser\Listener\IdleListener::endObject()
 	 */
 	public function endObject(): void {
@@ -198,7 +194,6 @@ class ImportListener extends IdleListener {
 	 *
 	 * {@inheritdoc}
 	 *
-	 * @throws DBALException
 	 * @see \JsonStreamingParser\Listener\IdleListener::key()
 	 */
 	public function key($key): void {
@@ -253,18 +248,14 @@ class ImportListener extends IdleListener {
 	/**
 	 * Checks if the given table exists
 	 *
-	 * @param string $tableName
-	 *            The table name to check
-	 * @return boolean Returns true if the table exists, otherwise false
-	 */
-	/**
-	 * Checks if the given table exists
-	 *
-	 * @param string $tableName
+	 * @param string|null $tableName
 	 *            The table name to check
 	 * @return boolean Returns true if the table exists, otherwise false
 	 */
 	protected function tableExists($tableName): bool {
+		if($tableName === null) {
+			return false;
+		}
 		if(isset($this->nonExistingTables[$tableName])) {
 			return false;
 		}

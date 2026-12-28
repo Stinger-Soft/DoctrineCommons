@@ -1,4 +1,5 @@
 <?php
+declare(strict_types=1);
 
 /*
  * This file is part of the Stinger Doctrine-Commons package.
@@ -13,23 +14,21 @@ namespace StingerSoft\DoctrineCommons\Fixtures\ORM;
 
 use Doctrine\ORM\Mapping as ORM;
 
-/**
- * @ORM\Entity
- */
+#[ORM\Entity]
 class IconifiedBlog extends Blog {
 
-	public static function getEntityIcon($purpose = null) {
+	public static function getEntityIcon($purpose = null): string {
 		if($purpose !== null) {
 			return $purpose;
 		}
 		return "icon";
 	}
 	
-	public static function getClassLabel() {
+	public static function getClassLabel(): string {
 		return 'Blog with Icon';
 	}
 	
-	public static function getClassLabelTranslationDomain() {
+	public static function getClassLabelTranslationDomain(): string {
 		return '';
 	}
 }
